@@ -45,6 +45,13 @@
           Experience &amp; Bio
         </a>
         <a
+          routerLink="/projects"
+          routerLinkActive="bg-slate-800 text-sky-400 font-semibold"
+          class="px-4 py-2 rounded-lg text-sm font-medium text-slate-300 hover:text-white hover:bg-slate-800/60 transition-colors cursor-pointer"
+        >
+          Projects
+        </a>
+        <a
           routerLink="/skills"
           routerLinkActive="bg-slate-800 text-sky-400 font-semibold"
           class="px-4 py-2 rounded-lg text-sm font-medium text-slate-300 hover:text-white hover:bg-slate-800/60 transition-colors cursor-pointer"
@@ -107,6 +114,14 @@
           Experience &amp; Bio
         </a>
         <a
+          routerLink="/projects"
+          (click)="closeMobileMenu()"
+          routerLinkActive="bg-slate-800 text-sky-400 font-semibold"
+          class="block px-4 py-2.5 rounded-lg text-sm font-medium text-slate-200 hover:bg-slate-800/70"
+        >
+          Projects
+        </a>
+        <a
           routerLink="/skills"
           (click)="closeMobileMenu()"
           routerLinkActive="bg-slate-800 text-sky-400 font-semibold"
@@ -134,11 +149,18 @@
   </header>
 
   <!-- Main Content Container -->
-  <main class="flex-grow pt-28 pb-20 relative z-10 max-w-6xl w-full mx-auto">
+  <main
+    [class]="
+      isFullscreenRoute()
+        ? 'flex-grow pt-20 h-screen w-full relative z-10 overflow-hidden'
+        : 'flex-grow pt-28 pb-20 relative z-10 max-w-6xl w-full mx-auto'
+    "
+  >
     <router-outlet></router-outlet>
   </main>
 
   <!-- Global Footer -->
+  @if (!isFullscreenRoute()) {
   <footer class="mt-auto bg-slate-900/90 border-t border-slate-800/90 relative z-10">
     <div class="max-w-6xl mx-auto px-6 py-10">
       <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-6 pb-8 border-b border-slate-800">
@@ -192,6 +214,7 @@
         <div class="flex items-center gap-5">
           <a routerLink="/" class="hover:text-sky-400 transition-colors">Home</a>
           <a routerLink="/about" class="hover:text-sky-400 transition-colors">Experience</a>
+          <a routerLink="/projects" class="hover:text-sky-400 transition-colors">Projects</a>
           <a routerLink="/skills" class="hover:text-sky-400 transition-colors">Skills</a>
           <a routerLink="/interests" class="hover:text-sky-400 transition-colors">Interests</a>
           <a routerLink="/contact" class="hover:text-sky-400 transition-colors">Contact</a>
@@ -199,4 +222,5 @@
       </div>
     </div>
   </footer>
+  }
 </div>

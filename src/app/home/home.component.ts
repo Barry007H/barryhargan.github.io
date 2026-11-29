@@ -40,17 +40,23 @@ import { RouterLink } from '@angular/router';
 
             <div class="flex flex-wrap items-center gap-4 pt-3">
               <a
-                routerLink="/about"
-                class="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-sm font-bold transition-all cursor-pointer"
+                routerLink="/projects/drive-through-my-career"
+                class="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-sm font-bold transition-all cursor-pointer shadow-lg shadow-sky-500/20"
               >
-                View Experience &amp; CV
+                Drive Through My Career (3D)
                 <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3" />
                 </svg>
               </a>
               <a
-                routerLink="/skills"
+                routerLink="/about"
                 class="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-slate-800/90 hover:bg-slate-700/90 text-slate-100 border border-slate-700 text-sm font-semibold transition-all cursor-pointer"
+              >
+                View Experience &amp; CV
+              </a>
+              <a
+                routerLink="/skills"
+                class="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-slate-800/90 hover:bg-slate-700/90 text-slate-100 border border-slate-700 text-sm font-semibold transition-all cursor-pointer"
               >
                 Technical Skills
               </a>
@@ -235,8 +241,8 @@ import { RouterLink } from '@angular/router';
         </div>
       </section>
 
-      <!-- 3 Focused Navigation Cards -->
-      <section class="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <!-- 4 Focused Navigation Cards -->
+      <section class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         <a
           routerLink="/about"
           class="group rounded-2xl p-6 bg-slate-800/50 border border-slate-700/70 hover:border-sky-500/50 hover:bg-slate-800/80 transition-all block cursor-pointer"
@@ -251,10 +257,23 @@ import { RouterLink } from '@angular/router';
         </a>
 
         <a
+          routerLink="/projects"
+          class="group rounded-2xl p-6 bg-slate-800/50 border border-sky-500/40 hover:border-sky-400 hover:bg-slate-800/80 transition-all block cursor-pointer"
+        >
+          <span class="text-xs font-bold uppercase tracking-wider text-sky-400">02 • Interactive</span>
+          <h3 class="text-lg font-bold text-white group-hover:text-sky-400 transition-colors mt-2">
+            Projects &amp; 3D Drive
+          </h3>
+          <p class="text-sm text-slate-300 leading-relaxed mt-2">
+            Drive a 3D vehicle across an interactive career map inspired by Bruno Simon, featuring mini-games, ramps, and CV landmarks.
+          </p>
+        </a>
+
+        <a
           routerLink="/skills"
           class="group rounded-2xl p-6 bg-slate-800/50 border border-slate-700/70 hover:border-sky-500/50 hover:bg-slate-800/80 transition-all block cursor-pointer"
         >
-          <span class="text-xs font-bold uppercase tracking-wider text-sky-400">02 • Capabilities</span>
+          <span class="text-xs font-bold uppercase tracking-wider text-sky-400">03 • Capabilities</span>
           <h3 class="text-lg font-bold text-white group-hover:text-sky-400 transition-colors mt-2">
             Technical Skills
           </h3>
@@ -267,7 +286,7 @@ import { RouterLink } from '@angular/router';
           routerLink="/interests"
           class="group rounded-2xl p-6 bg-slate-800/50 border border-slate-700/70 hover:border-sky-500/50 hover:bg-slate-800/80 transition-all block cursor-pointer"
         >
-          <span class="text-xs font-bold uppercase tracking-wider text-sky-400">03 • Personal</span>
+          <span class="text-xs font-bold uppercase tracking-wider text-sky-400">04 • Personal</span>
           <h3 class="text-lg font-bold text-white group-hover:text-sky-400 transition-colors mt-2">
             Interests &amp; Hobbies
           </h3>
