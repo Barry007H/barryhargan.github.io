@@ -1,9 +1,23 @@
 import * as THREE from 'three';
-import { WORLD_ARENA_LIMIT } from './career-data';
+import { CAR_PRESETS, CarHandlingConfig, WORLD_ARENA_LIMIT } from './career-data';
 import { CarRig } from './car-model';
 import { PropWorld } from './physics-props';
 
-export type CameraMode = 'isometric' | 'chase' | 'overview';
+export type CameraMode = 'isometric' | 'chase';
+
+/** 1.0 (100% default) corresponds to 0.7x original camera distance (30% zoomed in). */
+export const DEFAULT_ISO_ZOOM = 1.0;
+export const MIN_ISO_ZOOM = 0.45;
+export const MAX_ISO_ZOOM = 2.0;
+
+const BASE_ISO_X = 19;
+const BASE_ISO_Y = 21;
+const BASE_ISO_Z = 24;
+const BASE_ISO_HORIZ = Math.hypot(BASE_ISO_X, BASE_ISO_Z);
+const BASE_ISO_RADIUS = Math.hypot(BASE_ISO_HORIZ, BASE_ISO_Y);
+const DEFAULT_ISO_PITCH = Math.atan2(BASE_ISO_Y, BASE_ISO_HORIZ);
+const MIN_ISO_PITCH = 0.22;
+const MAX_ISO_PITCH = 1.32;
 
 export interface InputState {
   forward: boolean;
@@ -40,8 +54,15 @@ export class VehicleController {
   private skidCooldown = 0;
   private dustCooldown = 0;
 
+  private handling: CarHandlingConfig = { ...CAR_PRESETS[0].handling };
+
   cameraMode: CameraMode = 'isometric';
-  private readonly camPos = new THREE.Vector3(20, 22, 86);
+  private isoZoom = DEFAULT_ISO_ZOOM;
+  private targetIsoYawOffset = 0;
+  private isoYawOffset = 0;
+  private targetIsoPitch = DEFAULT_ISO_PITCH;
+  private isoPitch = DEFAULT_ISO_PITCH;
+  private readonly camPos = new THREE.Vector3(13.3, 15.7, 78.8);
   private readonly camLookAt = new THREE.Vector3(0, 0, 62);
 
   private readonly skidPool: THREE.Mesh[] = [];
@@ -78,6 +99,14 @@ export class VehicleController {
     }
   }
 
+  setHandling(config: CarHandlingConfig): void {
+    this.handling = { ...config };
+  }
+
+  getHandling(): CarHandlingConfig {
+    return { ...this.handling };
+  }
+
   teleport(x: number, z: number, yaw: number): void {
     this.pos.set(x, 0.4, z);
     this.vel.set(0, 0, 0);
@@ -94,14 +123,47 @@ export class VehicleController {
   }
 
   cycleCamera(): CameraMode {
-    if (this.cameraMode === 'isometric') {
-      this.cameraMode = 'chase';
-    } else if (this.cameraMode === 'chase') {
-      this.cameraMode = 'overview';
-    } else {
-      this.cameraMode = 'isometric';
-    }
+    this.cameraMode = this.cameraMode === 'isometric' ? 'chase' : 'isometric';
     return this.cameraMode;
+  }
+
+  setIsoZoom(zoom: number): number {
+    this.isoZoom = THREE.MathUtils.clamp(zoom, MIN_ISO_ZOOM, MAX_ISO_ZOOM);
+    return this.isoZoom;
+  }
+
+  getIsoZoom(): number {
+    return this.isoZoom;
+  }
+
+  rotateIsoOrbit(deltaX: number, deltaY: number): void {
+    if (this.cameraMode !== 'isometric') return;
+    this.targetIsoYawOffset -= deltaX * 0.0065;
+    while (this.targetIsoYawOffset > Math.PI) {
+      this.targetIsoYawOffset -= Math.PI * 2;
+      this.isoYawOffset -= Math.PI * 2;
+    }
+    while (this.targetIsoYawOffset < -Math.PI) {
+      this.targetIsoYawOffset += Math.PI * 2;
+      this.isoYawOffset += Math.PI * 2;
+    }
+    this.targetIsoPitch = THREE.MathUtils.clamp(
+      this.targetIsoPitch + deltaY * 0.0055,
+      MIN_ISO_PITCH,
+      MAX_ISO_PITCH
+    );
+  }
+
+  resetIsoOrbit(): void {
+    this.targetIsoYawOffset = 0;
+    this.targetIsoPitch = DEFAULT_ISO_PITCH;
+  }
+
+  isIsoOrbitRotated(): boolean {
+    return (
+      Math.abs(this.targetIsoYawOffset) > 0.015 ||
+      Math.abs(this.targetIsoPitch - DEFAULT_ISO_PITCH) > 0.015
+    );
   }
 
   step(
@@ -132,9 +194,9 @@ export class VehicleController {
     const rightX = Math.cos(this.yaw);
     const rightZ = -Math.sin(this.yaw);
 
-    // Tuned top speeds for the 2x larger 320x320 map
-    const maxSpeed = wantsBoost ? 46 : 30;
-    const engineAccel = wantsBoost ? 42 : 25;
+    const h = this.handling;
+    const maxSpeed = wantsBoost ? h.boostSpeed : h.topSpeed;
+    const engineAccel = wantsBoost ? h.acceleration * 1.65 : h.acceleration;
 
     let forwardSpeed = this.vel.x * forwardX + this.vel.z * forwardZ;
     let lateralSpeed = this.vel.x * rightX + this.vel.z * rightZ;
@@ -149,19 +211,25 @@ export class VehicleController {
       forwardSpeed *= Math.pow(0.955, dt * 60);
     }
 
-    forwardSpeed = THREE.MathUtils.clamp(forwardSpeed, -16, maxSpeed);
+    forwardSpeed = THREE.MathUtils.clamp(forwardSpeed, -18, maxSpeed);
 
+    // Turning & Drift responsiveness mapped from configurable handling
+    const driftNorm = THREE.MathUtils.clamp(h.driftFactor / 100, 0, 1);
     const speedFactor = THREE.MathUtils.clamp(Math.abs(forwardSpeed) / 7, 0.15, 1);
     const reverseSign = forwardSpeed < -0.5 ? -1 : 1;
-    const turnRate = input.drift ? 3.1 : 2.35;
+    const driftTurnMult = input.drift ? 1.24 + driftNorm * 0.3 : 1.0;
+    const turnRate = h.turnSpeed * driftTurnMult;
     if (Math.abs(forwardSpeed) > 0.35 && steerInput !== 0) {
       this.yaw += steerInput * turnRate * speedFactor * reverseSign * dt;
     }
 
-    const targetSteer = steerInput * 0.45;
+    const targetSteer = steerInput * 0.52;
     this.steerAngle = THREE.MathUtils.lerp(this.steerAngle, targetSteer, Math.min(1, dt * 14));
 
-    const grip = input.drift ? 0.96 : 0.82;
+    // High driftFactor keeps more lateral velocity so the car slides into drifts easily
+    const normalGrip = THREE.MathUtils.lerp(0.76, 0.955, driftNorm);
+    const handbrakeGrip = THREE.MathUtils.lerp(0.925, 0.985, driftNorm);
+    const grip = input.drift ? handbrakeGrip : normalGrip;
     lateralSpeed *= Math.pow(grip, dt * 60);
 
     const newForwardX = Math.sin(this.yaw);
@@ -172,7 +240,6 @@ export class VehicleController {
     this.vel.x = newForwardX * forwardSpeed + newRightX * lateralSpeed;
     this.vel.z = newForwardZ * forwardSpeed + newRightZ * lateralSpeed;
 
-    // Sub-step XZ movement & static OBB/capsule collision at high speed to prevent tunneling
     const subSteps = this.speed > 18 ? 2 : 1;
     const subDt = dt / subSteps;
     let maxImpact = 0;
@@ -205,11 +272,9 @@ export class VehicleController {
       onCollision?.(maxImpact);
     }
 
-    // Dynamic props physics step
     this.speed = Math.hypot(this.vel.x, this.vel.z);
     this.propWorld.step(dt, this.pos, this.vel, this.carRadius, this.speed);
 
-    // Ramps & Vertical jump physics
     const groundInfo = this.propWorld.getGroundHeightAndSlope(
       this.pos.x,
       this.pos.z,
@@ -265,7 +330,7 @@ export class VehicleController {
 
     this.updateSkidsAndDust(
       dt,
-      !this.airborne && (input.drift || Math.abs(lateralSpeed) > 3.2 || wantsBoost),
+      !this.airborne && (input.drift || Math.abs(lateralSpeed) > 2.6 || wantsBoost),
       wantsBoost,
       newForwardX,
       newForwardZ,
@@ -373,18 +438,38 @@ export class VehicleController {
     const desiredLook = new THREE.Vector3();
 
     if (this.cameraMode === 'isometric') {
-      const lookAhead = Math.min(5.5, this.speed * 0.16);
+      const orbitSmooth = 1 - Math.exp(-16 * dt);
+      this.isoYawOffset = THREE.MathUtils.lerp(
+        this.isoYawOffset,
+        this.targetIsoYawOffset,
+        orbitSmooth
+      );
+      this.isoPitch = THREE.MathUtils.lerp(this.isoPitch, this.targetIsoPitch, orbitSmooth);
+
+      const distScale = 0.7 / this.isoZoom;
+      const horizR = BASE_ISO_RADIUS * Math.cos(this.isoPitch) * distScale;
+      const vertH = BASE_ISO_RADIUS * Math.sin(this.isoPitch) * distScale;
+      const baseNx = BASE_ISO_X / BASE_ISO_HORIZ;
+      const baseNz = BASE_ISO_Z / BASE_ISO_HORIZ;
+      const cosY = Math.cos(this.isoYawOffset);
+      const sinY = Math.sin(this.isoYawOffset);
+      const dirX = baseNx * cosY + baseNz * sinY;
+      const dirZ = -baseNx * sinY + baseNz * cosY;
+
+      const lookAhead = Math.min(5.5, this.speed * 0.16) * Math.min(1.15, distScale);
       desiredLook.set(this.pos.x + fx * lookAhead, this.pos.y + 1.0, this.pos.z + fz * lookAhead);
-      desiredPos.set(this.pos.x + 19, this.pos.y + 22, this.pos.z + 24);
-    } else if (this.cameraMode === 'chase') {
-      desiredLook.set(this.pos.x + fx * 6, this.pos.y + 1.5, this.pos.z + fz * 6);
-      desiredPos.set(this.pos.x - fx * 12.5, this.pos.y + 5.6, this.pos.z - fz * 12.5);
+      desiredPos.set(
+        this.pos.x + dirX * horizR,
+        this.pos.y + 1.0 + vertH,
+        this.pos.z + dirZ * horizR
+      );
     } else {
-      desiredLook.set(this.pos.x * 0.35, 0, this.pos.z * 0.35);
-      desiredPos.set(this.pos.x * 0.35, 96, this.pos.z * 0.35 + 70);
+      desiredLook.set(this.pos.x + fx * 5.0, this.pos.y + 1.35, this.pos.z + fz * 5.0);
+      desiredPos.set(this.pos.x - fx * 8.75, this.pos.y + 3.92, this.pos.z - fz * 8.75);
     }
 
-    const smooth = 1 - Math.exp(-6.5 * dt);
+    const smoothRate = this.cameraMode === 'isometric' ? 9.5 : 6.5;
+    const smooth = 1 - Math.exp(-smoothRate * dt);
     this.camPos.lerp(desiredPos, smooth);
     this.camLookAt.lerp(desiredLook, smooth);
 

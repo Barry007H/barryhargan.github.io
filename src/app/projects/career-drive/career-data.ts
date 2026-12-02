@@ -38,6 +38,93 @@ export interface SkillShowcaseItem {
   colorHex: string;
 }
 
+export interface CarHandlingConfig {
+  topSpeed: number;
+  boostSpeed: number;
+  acceleration: number;
+  turnSpeed: number;
+  /** 0 = tight rail grip, 100 = effortless drift/powerslide */
+  driftFactor: number;
+}
+
+export interface CarPreset {
+  id: string;
+  name: string;
+  subtitle: string;
+  badge: string;
+  modelUrl: string;
+  targetLength: number;
+  accentHex: string;
+  handling: CarHandlingConfig;
+}
+
+export const CAR_PRESETS: CarPreset[] = [
+  {
+    id: 'porsche',
+    name: 'Porsche 911 Turbo (1975)',
+    subtitle: 'Air-Cooled 930 Widowmaker',
+    badge: 'Balanced Classic',
+    modelUrl: 'models/porsche_911_930_turbo_1975.glb',
+    targetLength: 4.2,
+    accentHex: '#38bdf8',
+    handling: {
+      topSpeed: 31,
+      boostSpeed: 47,
+      acceleration: 26,
+      turnSpeed: 2.45,
+      driftFactor: 48
+    }
+  },
+  {
+    id: '350z',
+    name: "Rachel's 350Z (NFSU2)",
+    subtitle: 'Widebody Underground Drift Spec',
+    badge: 'Easy Drift',
+    modelUrl: 'models/rachels_350z_nfs_u2.glb',
+    targetLength: 4.25,
+    accentHex: '#22c55e',
+    handling: {
+      topSpeed: 30,
+      boostSpeed: 46,
+      acceleration: 28,
+      turnSpeed: 2.95,
+      driftFactor: 86
+    }
+  },
+  {
+    id: 'gtr',
+    name: 'LB-Silhouette GT-R R35',
+    subtitle: '2022 Liberty Walk Twin-Turbo',
+    badge: 'Street Missile',
+    modelUrl: 'models/2022_lb-silhouette_works_gt_nissan_35gt-rr_r35.glb',
+    targetLength: 4.55,
+    accentHex: '#f59e0b',
+    handling: {
+      topSpeed: 36,
+      boostSpeed: 54,
+      acceleration: 34,
+      turnSpeed: 2.65,
+      driftFactor: 64
+    }
+  },
+  {
+    id: 'rb22',
+    name: 'Oracle Red Bull RB22',
+    subtitle: '2026 Formula 1 Race Car',
+    badge: 'F1 Downforce',
+    modelUrl: 'models/2026_redbull_rb22.glb',
+    targetLength: 5.0,
+    accentHex: '#ef4444',
+    handling: {
+      topSpeed: 42,
+      boostSpeed: 62,
+      acceleration: 40,
+      turnSpeed: 3.15,
+      driftFactor: 16
+    }
+  }
+];
+
 export const WORLD_HALF_SIZE = 160;
 export const WORLD_ARENA_LIMIT = 154;
 

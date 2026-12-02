@@ -10,16 +10,27 @@ import {
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
   CAREER_STOPS,
+  CAR_PRESETS,
   CareerStop,
+  CarHandlingConfig,
+  CarPreset,
   SKILLS_PARK_POS,
   SocialSign,
   WORLD_HALF_SIZE
 } from './career-data';
 import { CarRig, createCarRig } from './car-model';
 import { PropWorld } from './physics-props';
-import { CameraMode, InputState, VehicleController } from './vehicle-controller';
+import {
+  CameraMode,
+  DEFAULT_ISO_ZOOM,
+  InputState,
+  MAX_ISO_ZOOM,
+  MIN_ISO_ZOOM,
+  VehicleController
+} from './vehicle-controller';
 import { WorldHandles, buildCareerWorld } from './world-builder';
 
 @Component({
@@ -29,7 +40,11 @@ import { WorldHandles, buildCareerWorld } from './world-builder';
   template: `
     <div class="relative w-full h-full bg-[#1a2234] select-none overflow-hidden">
       <!-- 3D WebGL Canvas -->
-      <canvas #sceneCanvas class="block w-full h-full outline-none"></canvas>
+      <canvas
+        #sceneCanvas
+        class="block w-full h-full outline-none"
+        [class.cursor-grabbing]="isIsoOrbiting()"
+      ></canvas>
 
       <!-- WebGL Fallback -->
       @if (webglError()) {
@@ -277,21 +292,82 @@ import { WorldHandles, buildCareerWorld } from './world-builder';
           <span><strong class="text-white">H</strong> Horn</span>
           <span>•</span>
           <span><strong class="text-white">C</strong> Cam</span>
+          <span>•</span>
+          <span><strong class="text-white">Scroll / MMB</strong> Zoom &amp; Orbit</span>
         </div>
       </div>
 
       <!-- Bottom-Right Action Buttons -->
       <div class="absolute bottom-3 right-3 z-20 flex flex-wrap items-center justify-end gap-2">
+        @if (cameraLabel() === 'Isometric') {
+          <div class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-900/85 border border-slate-700/80 backdrop-blur-md shadow-lg">
+            <button
+              type="button"
+              (click)="nudgeIsoZoom(-0.1, $event)"
+              title="Zoom out isometric camera (-)"
+              aria-label="Zoom out isometric camera"
+              class="w-6 h-6 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white text-xs font-extrabold flex items-center justify-center transition-colors cursor-pointer"
+            >
+              −
+            </button>
+            <input
+              type="range"
+              [min]="minIsoZoom"
+              [max]="maxIsoZoom"
+              step="0.05"
+              [value]="isoZoom()"
+              (input)="onIsoZoomInput($any($event.target).value)"
+              (change)="blurElement($event)"
+              (pointerup)="blurElement($event)"
+              title="Adjust isometric camera zoom (Mouse wheel or + / -)"
+              aria-label="Isometric camera zoom"
+              class="w-20 sm:w-24 accent-sky-400 cursor-pointer"
+            />
+            <button
+              type="button"
+              (click)="nudgeIsoZoom(0.1, $event)"
+              title="Zoom in isometric camera (+)"
+              aria-label="Zoom in isometric camera"
+              class="w-6 h-6 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white text-xs font-extrabold flex items-center justify-center transition-colors cursor-pointer"
+            >
+              +
+            </button>
+            <button
+              type="button"
+              (click)="resetIsoZoom($event)"
+              title="Reset isometric zoom to 100%"
+              class="px-1.5 py-0.5 rounded bg-slate-800/90 hover:bg-slate-700 text-[11px] font-bold text-sky-300 tabular-nums cursor-pointer"
+            >
+              {{ Math.round(isoZoom() * 100) }}%
+            </button>
+            @if (isIsoRotated()) {
+              <button
+                type="button"
+                (click)="resetIsoOrbit($event)"
+                title="Reset isometric camera rotation"
+                aria-label="Reset isometric camera rotation"
+                class="px-1.5 py-0.5 rounded bg-slate-800/90 hover:bg-slate-700 text-[11px] font-bold text-amber-300 cursor-pointer"
+              >
+                🧭
+              </button>
+            }
+          </div>
+        }
         <button
           type="button"
-          (click)="toggleCarModel()"
-          class="px-3 py-2 rounded-xl bg-slate-900/85 hover:bg-slate-800 text-slate-200 border border-slate-700/80 backdrop-blur-md text-xs font-bold shadow-lg transition-colors"
+          (click)="toggleGarage($event)"
+          class="px-3 py-2 rounded-xl border backdrop-blur-md text-xs font-extrabold shadow-lg transition-colors cursor-pointer"
+          [class]="
+            showGarage()
+              ? 'bg-sky-500 text-slate-950 border-sky-400'
+              : 'bg-slate-900/90 hover:bg-slate-800 text-sky-300 border-sky-500/50'
+          "
         >
-          {{ vehicleModel() === 'car' ? '🏎️ F1 Car' : '🚗 Sports Car' }}
+          🏎️ Garage ({{ activeCar().name.split(' ')[0] }}) (G)
         </button>
         <button
           type="button"
-          (click)="cycleCamera()"
+          (click)="cycleCamera($event)"
           class="px-3 py-2 rounded-xl bg-slate-900/85 hover:bg-slate-800 text-slate-200 border border-slate-700/80 backdrop-blur-md text-xs font-bold shadow-lg transition-colors"
         >
           🎥 {{ cameraLabel() }} (C)
@@ -375,6 +451,149 @@ import { WorldHandles, buildCareerWorld } from './world-builder';
         </div>
       }
 
+      <!-- Garage & Car Handling Configurator Menu -->
+      @if (showGarage()) {
+        <section class="absolute bottom-16 right-3 z-40 w-[calc(100%-1.5rem)] sm:w-[410px] max-h-[76vh] overflow-y-auto rounded-2xl bg-slate-900/95 border border-slate-700/90 backdrop-blur-xl p-4 shadow-2xl space-y-4 animate-fade-in">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-extrabold text-white">Car Garage &amp; Tuning</h3>
+              <p class="text-[11px] text-slate-400">Pick any vehicle &amp; customize speed, turning, and drift.</p>
+            </div>
+            <button
+              type="button"
+              (click)="showGarage.set(false)"
+              class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-bold"
+            >
+              ✕
+            </button>
+          </div>
+
+          <!-- All Cars Selector List -->
+          <div class="space-y-2">
+            @for (car of carPresets; track car.id) {
+              @let tune = getCarHandling(car.id);
+              <button
+                type="button"
+                (click)="selectCar(car, $event)"
+                class="w-full text-left p-3 rounded-xl border transition-all cursor-pointer space-y-2"
+                [class]="
+                  activeCar().id === car.id
+                    ? 'bg-sky-500/15 border-sky-400 shadow-md'
+                    : 'bg-slate-800/60 border-slate-700/70 hover:bg-slate-800 hover:border-slate-600'
+                "
+              >
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span
+                      class="h-2.5 w-2.5 rounded-full shrink-0"
+                      [style.backgroundColor]="car.accentHex"
+                    ></span>
+                    <span class="text-xs font-extrabold text-white truncate">{{ car.name }}</span>
+                  </div>
+                  <span
+                    class="px-2 py-0.5 rounded text-[10px] font-bold shrink-0"
+                    [class]="
+                      activeCar().id === car.id
+                        ? 'bg-sky-500 text-slate-950'
+                        : 'bg-slate-900 text-slate-300 border border-slate-700'
+                    "
+                  >
+                    {{ car.badge }}
+                  </span>
+                </div>
+
+                <div class="flex items-center justify-between gap-3 text-[10px] text-slate-400">
+                  <span class="truncate">{{ car.subtitle }}</span>
+                  <div class="flex items-center gap-2 shrink-0 font-semibold text-slate-300">
+                    <span>⚡ {{ Math.round(tune.topSpeed * 4.2) }}</span>
+                    <span>↪ {{ tune.turnSpeed.toFixed(1) }}</span>
+                    <span>💨 {{ tune.driftFactor }}%</span>
+                  </div>
+                </div>
+              </button>
+            }
+          </div>
+
+          <!-- Live Handling Sliders for Selected Car -->
+          <div class="pt-3 border-t border-slate-800 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-extrabold text-sky-400 uppercase tracking-wider">
+                Tune: {{ activeCar().name }}
+              </span>
+              <button
+                type="button"
+                (click)="resetCarTune($event)"
+                class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-slate-300 border border-slate-700 cursor-pointer"
+              >
+                Reset Stock
+              </button>
+            </div>
+
+            <!-- Top Speed Slider -->
+            <div class="space-y-1">
+              <div class="flex justify-between text-[11px] font-semibold">
+                <span class="text-slate-300">Top Speed (Boost: {{ Math.round(activeHandling().boostSpeed * 4.2) }} km/h)</span>
+                <span class="text-white tabular-nums">{{ Math.round(activeHandling().topSpeed * 4.2) }} km/h</span>
+              </div>
+              <input
+                type="range"
+                min="20"
+                max="50"
+                step="1"
+                [value]="activeHandling().topSpeed"
+                (input)="updateSpeed($any($event.target).value)"
+                (change)="blurElement($event)"
+                (pointerup)="blurElement($event)"
+                class="w-full accent-sky-400 cursor-pointer"
+              />
+            </div>
+
+            <!-- Turning Responsiveness Slider -->
+            <div class="space-y-1">
+              <div class="flex justify-between text-[11px] font-semibold">
+                <span class="text-slate-300">Turning Speed</span>
+                <span class="text-white tabular-nums">{{ activeHandling().turnSpeed.toFixed(2) }}x</span>
+              </div>
+              <input
+                type="range"
+                min="1.5"
+                max="4.0"
+                step="0.05"
+                [value]="activeHandling().turnSpeed"
+                (input)="updateTurnSpeed($any($event.target).value)"
+                (change)="blurElement($event)"
+                (pointerup)="blurElement($event)"
+                class="w-full accent-sky-400 cursor-pointer"
+              />
+            </div>
+
+            <!-- Drift Ease Slider -->
+            <div class="space-y-1">
+              <div class="flex justify-between text-[11px] font-semibold">
+                <span class="text-slate-300">Drift Ease (Grip ↔ Slide)</span>
+                <span class="text-white tabular-nums">{{ activeHandling().driftFactor }}%</span>
+              </div>
+              <input
+                type="range"
+                min="0"
+                max="100"
+                step="2"
+                [value]="activeHandling().driftFactor"
+                (input)="updateDriftFactor($any($event.target).value)"
+                (change)="blurElement($event)"
+                (pointerup)="blurElement($event)"
+                class="w-full accent-emerald-400 cursor-pointer"
+              />
+              <div class="flex justify-between text-[10px] text-slate-500">
+                <span>Tight F1 Grip</span>
+                <span>Balanced</span>
+                <span>Easy Drift</span>
+              </div>
+            </div>
+          </div>
+        </section>
+      }
+
       <!-- Controls Help Modal -->
       @if (showHelp()) {
         <div class="absolute inset-0 z-40 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4">
@@ -403,8 +622,16 @@ import { WorldHandles, buildCareerWorld } from './world-builder';
                 <span class="text-slate-300">Handbrake Drift</span>
               </div>
               <div class="p-2.5 rounded-xl bg-slate-800/70 border border-slate-700/60">
-                <span class="font-bold text-sky-400 block">J / H / C / R</span>
-                <span class="text-slate-300">Jump / Horn / Cam / Reset</span>
+                <span class="font-bold text-sky-400 block">J / H / R</span>
+                <span class="text-slate-300">Jump / Horn / Reset</span>
+              </div>
+              <div class="p-2.5 rounded-xl bg-slate-800/70 border border-slate-700/60">
+                <span class="font-bold text-sky-400 block">C / Wheel / MMB</span>
+                <span class="text-slate-300">Cam, Zoom &amp; Orbit</span>
+              </div>
+              <div class="p-2.5 rounded-xl bg-slate-800/70 border border-slate-700/60">
+                <span class="font-bold text-sky-400 block">G</span>
+                <span class="text-slate-300">Car Garage &amp; Tuning</span>
               </div>
             </div>
             <p class="text-xs text-slate-300 leading-relaxed">
@@ -457,7 +684,14 @@ export class CareerDriveComponent implements AfterViewInit, OnDestroy {
   private readonly ngZone = inject(NgZone);
   private readonly router = inject(Router);
 
+  protected readonly Math = Math;
+  protected readonly minIsoZoom = MIN_ISO_ZOOM;
+  protected readonly maxIsoZoom = MAX_ISO_ZOOM;
   protected readonly stops = CAREER_STOPS;
+  protected readonly carPresets = CAR_PRESETS;
+  protected readonly activeCar = signal<CarPreset>(CAR_PRESETS[0]);
+  protected readonly activeHandling = signal<CarHandlingConfig>({ ...CAR_PRESETS[0].handling });
+  protected readonly showGarage = signal(false);
   protected readonly visitedIds = signal<Set<string>>(new Set());
   protected readonly visitedCount = signal(0);
   protected readonly activeStop = signal<CareerStop | null>(null);
@@ -468,7 +702,9 @@ export class CareerDriveComponent implements AfterViewInit, OnDestroy {
   protected readonly pinsKnocked = signal(0);
   protected readonly bestSpeed = signal(0);
   protected readonly cameraLabel = signal('Isometric');
-  protected readonly vehicleModel = signal<'car' | 'race'>('car');
+  protected readonly isoZoom = signal(DEFAULT_ISO_ZOOM);
+  protected readonly isIsoOrbiting = signal(false);
+  protected readonly isIsoRotated = signal(false);
   protected readonly soundEnabled = signal(true);
   protected readonly showWelcome = signal(true);
   protected readonly showHelp = signal(false);
@@ -479,8 +715,12 @@ export class CareerDriveComponent implements AfterViewInit, OnDestroy {
   private renderer: THREE.WebGLRenderer | null = null;
   private scene: THREE.Scene | null = null;
   private camera: THREE.PerspectiveCamera | null = null;
+  private envRT: THREE.WebGLRenderTarget | null = null;
   private carRig: CarRig | null = null;
   private vehicle: VehicleController | null = null;
+  private readonly customTunes = new Map<string, CarHandlingConfig>(
+    CAR_PRESETS.map((c) => [c.id, { ...c.handling }])
+  );
   private propWorld: PropWorld | null = null;
   private worldHandles: WorldHandles | null = null;
   private rafId: number | null = null;
@@ -488,6 +728,9 @@ export class CareerDriveComponent implements AfterViewInit, OnDestroy {
   private audioCtx: AudioContext | null = null;
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
   private dismissedStopId: string | null = null;
+  private isOrbitDragging = false;
+  private lastOrbitX = 0;
+  private lastOrbitY = 0;
 
   private readonly input: InputState = {
     forward: false,
@@ -501,6 +744,12 @@ export class CareerDriveComponent implements AfterViewInit, OnDestroy {
 
   private readonly keyDownHandler = (e: KeyboardEvent) => this.onKeyDown(e);
   private readonly keyUpHandler = (e: KeyboardEvent) => this.onKeyUp(e);
+  private readonly wheelHandler = (e: WheelEvent) => this.onCanvasWheel(e);
+  private readonly mouseDownHandler = (e: MouseEvent) => this.onCanvasMouseDown(e);
+  private readonly auxClickHandler = (e: MouseEvent) => this.onCanvasAuxClick(e);
+  private readonly mouseMoveHandler = (e: MouseEvent) => this.onWindowMouseMove(e);
+  private readonly mouseUpHandler = (e: MouseEvent) => this.onWindowMouseUp(e);
+  private readonly windowBlurHandler = () => this.endOrbitDrag();
 
   ngAfterViewInit(): void {
     if (typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches) {
@@ -516,7 +765,14 @@ export class CareerDriveComponent implements AfterViewInit, OnDestroy {
     if (typeof window !== 'undefined') {
       window.removeEventListener('keydown', this.keyDownHandler);
       window.removeEventListener('keyup', this.keyUpHandler);
+      window.removeEventListener('mousemove', this.mouseMoveHandler);
+      window.removeEventListener('mouseup', this.mouseUpHandler);
+      window.removeEventListener('blur', this.windowBlurHandler);
     }
+    const canvas = this.sceneCanvasRef?.nativeElement;
+    canvas?.removeEventListener('wheel', this.wheelHandler);
+    canvas?.removeEventListener('mousedown', this.mouseDownHandler);
+    canvas?.removeEventListener('auxclick', this.auxClickHandler);
     this.resizeObserver?.disconnect();
     if (this.toastTimer) {
       clearTimeout(this.toastTimer);
@@ -535,6 +791,7 @@ export class CareerDriveComponent implements AfterViewInit, OnDestroy {
         }
       });
     }
+    this.envRT?.dispose();
     this.renderer?.dispose();
   }
 
@@ -562,10 +819,17 @@ export class CareerDriveComponent implements AfterViewInit, OnDestroy {
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0xe8b489);
     scene.fog = new THREE.Fog(0xe8b489, 145, 340);
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const roomEnv = new RoomEnvironment();
+    this.envRT = pmrem.fromScene(roomEnv, 0.04);
+    scene.environment = this.envRT.texture;
+    scene.environmentIntensity = 0.8;
+    roomEnv.dispose();
+    pmrem.dispose();
     this.scene = scene;
 
     const camera = new THREE.PerspectiveCamera(46, width / height, 0.5, 520);
-    camera.position.set(20, 22, 86);
+    camera.position.set(13.3, 15.7, 78.8);
     this.camera = camera;
 
     // Warm sunlit lighting inspired by Bruno Simon
@@ -619,15 +883,22 @@ export class CareerDriveComponent implements AfterViewInit, OnDestroy {
     const worldHandles = buildCareerWorld(scene, propWorld, maxAniso);
     this.worldHandles = worldHandles;
 
-    const carRig = createCarRig(scene);
+    const carRig = createCarRig(scene, this.activeCar());
     this.carRig = carRig;
     const vehicle = new VehicleController(scene, carRig, propWorld, sunLight);
+    vehicle.setHandling(this.activeHandling());
     this.vehicle = vehicle;
 
-    // Keyboard & Resize listeners outside Angular zone
+    // Keyboard, Mouse & Resize listeners outside Angular zone
     this.ngZone.runOutsideAngular(() => {
       window.addEventListener('keydown', this.keyDownHandler);
       window.addEventListener('keyup', this.keyUpHandler);
+      window.addEventListener('mousemove', this.mouseMoveHandler);
+      window.addEventListener('mouseup', this.mouseUpHandler);
+      window.addEventListener('blur', this.windowBlurHandler);
+      canvas.addEventListener('wheel', this.wheelHandler, { passive: false });
+      canvas.addEventListener('mousedown', this.mouseDownHandler);
+      canvas.addEventListener('auxclick', this.auxClickHandler);
 
       this.resizeObserver = new ResizeObserver((entries) => {
         const entry = entries[0];
@@ -891,6 +1162,23 @@ export class CareerDriveComponent implements AfterViewInit, OnDestroy {
       case 'KeyC':
         this.ngZone.run(() => this.cycleCamera());
         break;
+      case 'Equal':
+      case 'NumpadAdd':
+        if (this.vehicle?.cameraMode === 'isometric') {
+          e.preventDefault();
+          this.ngZone.run(() => this.nudgeIsoZoom(0.1));
+        }
+        break;
+      case 'Minus':
+      case 'NumpadSubtract':
+        if (this.vehicle?.cameraMode === 'isometric') {
+          e.preventDefault();
+          this.ngZone.run(() => this.nudgeIsoZoom(-0.1));
+        }
+        break;
+      case 'KeyG':
+        this.ngZone.run(() => this.showGarage.update((s) => !s));
+        break;
       case 'KeyR':
         this.ngZone.run(() => this.resetCar());
         break;
@@ -905,6 +1193,7 @@ export class CareerDriveComponent implements AfterViewInit, OnDestroy {
         this.ngZone.run(() => {
           this.dismissActiveStop();
           this.showHelp.set(false);
+          this.showGarage.set(false);
         });
         break;
     }
@@ -1017,19 +1306,157 @@ export class CareerDriveComponent implements AfterViewInit, OnDestroy {
     }
   }
 
-  protected toggleCarModel(): void {
-    const next = this.vehicleModel() === 'car' ? 'race' : 'car';
-    this.vehicleModel.set(next);
-    this.carRig?.switchModel(next);
-    this.showToast(next === 'race' ? '🏎️ Switched to F1 Racer!' : '🚗 Switched to Sports Sedan!');
+  protected toggleGarage(event?: Event): void {
+    (event?.currentTarget as HTMLElement | null)?.blur();
+    this.showGarage.update((open) => !open);
   }
 
-  protected cycleCamera(): void {
+  protected getCarHandling(carId: string): CarHandlingConfig {
+    return this.customTunes.get(carId) ?? CAR_PRESETS[0].handling;
+  }
+
+  protected selectCar(preset: CarPreset, event?: Event): void {
+    (event?.currentTarget as HTMLElement | null)?.blur();
+    this.activeCar.set(preset);
+    const tune = { ...(this.customTunes.get(preset.id) ?? preset.handling) };
+    this.activeHandling.set(tune);
+    this.vehicle?.setHandling(tune);
+    this.carRig?.switchCar(preset);
+    this.showToast(`🏎️ Switched to ${preset.name}`);
+  }
+
+  protected updateSpeed(val: string): void {
+    const topSpeed = Number(val);
+    if (!Number.isFinite(topSpeed)) return;
+    const stock = this.activeCar().handling;
+    const ratio = topSpeed / stock.topSpeed;
+    this.applyActiveHandling({
+      ...this.activeHandling(),
+      topSpeed,
+      boostSpeed: Math.round(stock.boostSpeed * ratio),
+      acceleration: Math.round(stock.acceleration * (0.5 + 0.5 * ratio))
+    });
+  }
+
+  protected updateTurnSpeed(val: string): void {
+    const turnSpeed = Number(val);
+    if (!Number.isFinite(turnSpeed)) return;
+    this.applyActiveHandling({ ...this.activeHandling(), turnSpeed });
+  }
+
+  protected updateDriftFactor(val: string): void {
+    const driftFactor = Number(val);
+    if (!Number.isFinite(driftFactor)) return;
+    this.applyActiveHandling({ ...this.activeHandling(), driftFactor });
+  }
+
+  protected resetCarTune(event?: Event): void {
+    (event?.currentTarget as HTMLElement | null)?.blur();
+    const stock = { ...this.activeCar().handling };
+    this.applyActiveHandling(stock);
+    this.showToast(`↺ Reset ${this.activeCar().name} to stock tune`);
+  }
+
+  protected blurElement(event: Event): void {
+    (event.target as HTMLElement | null)?.blur();
+  }
+
+  private applyActiveHandling(next: CarHandlingConfig): void {
+    this.customTunes.set(this.activeCar().id, { ...next });
+    this.activeHandling.set(next);
+    this.vehicle?.setHandling(next);
+  }
+
+  protected cycleCamera(event?: Event): void {
+    (event?.currentTarget as HTMLElement | null)?.blur();
+    this.endOrbitDrag();
     if (!this.vehicle) return;
     const mode: CameraMode = this.vehicle.cycleCamera();
-    const label =
-      mode === 'isometric' ? 'Isometric' : mode === 'chase' ? 'Chase' : 'Overview';
-    this.cameraLabel.set(label);
+    this.cameraLabel.set(mode === 'isometric' ? 'Isometric' : 'Chase');
+  }
+
+  protected onIsoZoomInput(val: string): void {
+    const zoom = Number(val);
+    if (!Number.isFinite(zoom)) return;
+    this.applyIsoZoom(zoom);
+  }
+
+  protected nudgeIsoZoom(delta: number, event?: Event): void {
+    (event?.currentTarget as HTMLElement | null)?.blur();
+    this.applyIsoZoom(this.isoZoom() + delta);
+  }
+
+  protected resetIsoZoom(event?: Event): void {
+    (event?.currentTarget as HTMLElement | null)?.blur();
+    this.applyIsoZoom(DEFAULT_ISO_ZOOM);
+    this.showToast('🎥 Isometric Zoom Reset (100%)');
+  }
+
+  protected resetIsoOrbit(event?: Event): void {
+    (event?.currentTarget as HTMLElement | null)?.blur();
+    this.vehicle?.resetIsoOrbit();
+    this.isIsoRotated.set(false);
+    this.showToast('🧭 Isometric Camera Angle Reset');
+  }
+
+  private onCanvasMouseDown(e: MouseEvent): void {
+    if (e.button !== 1) return;
+    e.preventDefault();
+    if (this.vehicle?.cameraMode !== 'isometric') return;
+    this.isOrbitDragging = true;
+    this.lastOrbitX = e.clientX;
+    this.lastOrbitY = e.clientY;
+    this.ngZone.run(() => this.isIsoOrbiting.set(true));
+  }
+
+  private onCanvasAuxClick(e: MouseEvent): void {
+    if (e.button === 1) {
+      e.preventDefault();
+    }
+  }
+
+  private onWindowMouseMove(e: MouseEvent): void {
+    if (!this.isOrbitDragging) return;
+    if ((e.buttons & 4) === 0) {
+      this.endOrbitDrag();
+      return;
+    }
+    const dx = e.clientX - this.lastOrbitX;
+    const dy = e.clientY - this.lastOrbitY;
+    this.lastOrbitX = e.clientX;
+    this.lastOrbitY = e.clientY;
+    if (dx === 0 && dy === 0) return;
+
+    this.vehicle?.rotateIsoOrbit(dx, dy);
+    const rotated = this.vehicle?.isIsoOrbitRotated() ?? false;
+    if (rotated !== this.isIsoRotated()) {
+      this.ngZone.run(() => this.isIsoRotated.set(rotated));
+    }
+  }
+
+  private onWindowMouseUp(e: MouseEvent): void {
+    if (e.button === 1 || (e.buttons & 4) === 0) {
+      this.endOrbitDrag();
+    }
+  }
+
+  private endOrbitDrag(): void {
+    if (!this.isOrbitDragging) return;
+    this.isOrbitDragging = false;
+    this.ngZone.run(() => this.isIsoOrbiting.set(false));
+  }
+
+  private onCanvasWheel(e: WheelEvent): void {
+    if (this.vehicle?.cameraMode !== 'isometric') return;
+    e.preventDefault();
+    const step = -Math.sign(e.deltaY) * Math.min(0.18, Math.max(0.04, Math.abs(e.deltaY) * 0.001));
+    this.ngZone.run(() => this.applyIsoZoom(this.isoZoom() + step));
+  }
+
+  private applyIsoZoom(nextZoom: number): void {
+    const rounded = Math.round(THREE.MathUtils.clamp(nextZoom, MIN_ISO_ZOOM, MAX_ISO_ZOOM) * 100) / 100;
+    const applied = this.vehicle?.setIsoZoom(rounded) ?? rounded;
+    this.isoZoom.set(applied);
   }
 
   protected resetCar(): void {

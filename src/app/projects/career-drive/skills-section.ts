@@ -116,10 +116,10 @@ export function buildSkillsPark(
   });
   for (const px of [cx - 11.2, cx + 11.2]) {
     const pillar = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.34, 0.42, 7.0, 10),
+      new THREE.CylinderGeometry(0.34, 0.42, 5.2, 10),
       postMat
     );
-    pillar.position.set(px, 3.5, bannerZ);
+    pillar.position.set(px, 2.6, bannerZ);
     pillar.castShadow = true;
     scene.add(pillar);
     propWorld.addStaticCircle(px, bannerZ, 0.65);
@@ -131,7 +131,8 @@ export function buildSkillsPark(
       roughness: 0.45
     })
   );
-  headerBanner.position.set(cx, 6.8, bannerZ);
+  headerBanner.position.set(cx, 6.8, bannerZ - 0.52);
+  headerBanner.rotation.y = Math.PI;
   headerBanner.castShadow = true;
   scene.add(headerBanner);
 
@@ -176,7 +177,7 @@ export function buildSkillsPark(
     disc.position.set(px, 0.052, pz);
     scene.add(disc);
 
-    // Large, readable ground + tilted plaque directly in front of each logo
+    // Large, readable tilted plaque facing the Skills Park entrance (rotated 180 deg)
     const plaqueTex = createPlaqueTexture(skill, maxAnisotropy);
     const plaque = new THREE.Mesh(
       new THREE.BoxGeometry(4.8, 1.45, 0.14),
@@ -185,14 +186,17 @@ export function buildSkillsPark(
         roughness: 0.45
       })
     );
-    plaque.position.set(px, 0.56, pz + 2.85);
+    plaque.position.set(px, 0.56, pz - 3.35);
+    plaque.rotation.order = 'YXZ';
+    plaque.rotation.y = Math.PI;
     plaque.rotation.x = -Math.PI / 4;
     plaque.castShadow = true;
     scene.add(plaque);
 
-    // Dynamic Knockable 3D Logo-Outline Sculpture (3.1 units tall)
+    // Dynamic Knockable 3D Logo-Outline Sculpture (3.1 units tall, rotated 180 deg toward entrance)
     const propGroup = new THREE.Group();
     propGroup.position.set(px, 1.65, pz);
+    propGroup.rotation.y = Math.PI;
     scene.add(propGroup);
 
     const placeholder = new THREE.Mesh(

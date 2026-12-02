@@ -1,4 +1,0 @@
-Car Kit 3D Vehicle Models (car.glb / race.glb)
-Source: Kenney Car Kit (https://kenney.nl/assets/car-kit)
-License: CC0 1.0 Universal (Public Domain)
-https://creativecommons.org/publicdomain/zero/1.0/

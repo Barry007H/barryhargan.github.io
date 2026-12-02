@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { TextGeometry } from 'three/examples/jsm/geometries/TextGeometry.js';
 import { Font, FontLoader } from 'three/examples/jsm/loaders/FontLoader.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {
   CAREER_STOPS,
   CareerStop,
@@ -491,7 +492,7 @@ function buildSpawnWelcomeAndLetters(
     new THREE.BoxGeometry(18.8, 3.2, 0.65),
     new THREE.MeshStandardMaterial({ map: bannerTex, roughness: 0.45 })
   );
-  banner.position.set(0, 7.6, 51);
+  banner.position.set(0, 7.6, 51.45);
   banner.castShadow = true;
   scene.add(banner);
 
@@ -663,13 +664,14 @@ function buildCareerStopLandmark(
 
   // Enlarged Career Billboard placed cleanly OFF the asphalt track on outer shoulder
   const billboard = createCareerBillboard(stop, maxAnisotropy);
-  const bbLocalX = dirOut.x * 15.5 + tangentX * 11.2;
-  const bbLocalZ = dirOut.y * 15.5 + tangentZ * 11.2;
+  const bbSide = stop.id === 'redbull' ? -1 : 1;
+  const bbLocalX = dirOut.x * 15.5 + tangentX * 11.2 * bbSide;
+  const bbLocalZ = dirOut.y * 15.5 + tangentZ * 11.2 * bbSide;
   billboard.position.set(bbLocalX, 0, bbLocalZ);
-  billboard.lookAt(stop.pos.x, 0, stop.pos.z);
   group.add(billboard);
+  const bbYaw = Math.atan2(-bbLocalX, -bbLocalZ);
+  billboard.rotation.y = bbYaw;
 
-  const bbYaw = Math.atan2(stop.pos.x - (stop.pos.x + bbLocalX), stop.pos.z - (stop.pos.z + bbLocalZ));
   propWorld.addStaticOBB(stop.pos.x + bbLocalX, stop.pos.z + bbLocalZ, 4.9, 0.75, bbYaw);
 
   // Build unique scaled-up 3D themed landmarks
@@ -918,29 +920,92 @@ function buildCareerStopLandmark(
       landmarkGroup.add(pod);
     }
 
-    // 3D Power BI Rising Bar Monument beside garage
-    const barColors = [0x38bdf8, 0xfacc15, 0xef4444, 0x22c55e];
-    for (let b = 0; b < 4; b++) {
-      const h = 1.6 + b * 1.3;
-      const bar = new THREE.Mesh(
-        new THREE.BoxGeometry(0.95, h, 0.95),
-        new THREE.MeshStandardMaterial({ color: barColors[b], roughness: 0.35 })
-      );
-      bar.position.set(7.2 + b * 1.15, h * 0.5, 0);
-      bar.castShadow = true;
-      landmarkGroup.add(bar);
-    }
+    // Large 2026 Oracle Red Bull Racing RB22 F1 Car pointed at track pad & banked 45° on wedge plinth
+    const podX = dirOut.x * 16.5 + tangentX * 13.5;
+    const podZ = dirOut.y * 16.5 + tangentZ * 13.5;
+    const podiumYaw = Math.atan2(-podX, -podZ);
 
-    // Knockable F1 Tire Stack placed off-road on outer shoulder
+    const podiumGroup = new THREE.Group();
+    podiumGroup.position.set(podX, 0, podZ);
+    podiumGroup.rotation.y = podiumYaw;
+    group.add(podiumGroup);
+
+    const wedgeShape = new THREE.Shape();
+    wedgeShape.moveTo(2.65, 0);
+    wedgeShape.lineTo(-1.25, 3.9);
+    wedgeShape.lineTo(-1.25, 0);
+    wedgeShape.closePath();
+
+    const wedgeGeo = new THREE.ExtrudeGeometry(wedgeShape, {
+      depth: 15.4,
+      bevelEnabled: false
+    });
+    wedgeGeo.translate(0, 0, -7.7);
+
+    const podiumWedge = new THREE.Mesh(
+      wedgeGeo,
+      new THREE.MeshStandardMaterial({ color: 0x162447, roughness: 0.5, metalness: 0.2 })
+    );
+    podiumWedge.receiveShadow = true;
+    podiumWedge.castShadow = true;
+    podiumGroup.add(podiumWedge);
+
+    const slopeTrim = new THREE.Mesh(
+      new THREE.BoxGeometry(Math.SQRT2 * 3.9, 0.14, 15.6),
+      new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35 })
+    );
+    slopeTrim.position.set(0.7, 1.95, 0);
+    slopeTrim.rotation.z = -Math.PI / 4;
+    podiumGroup.add(slopeTrim);
+
+    const rb22TiltGroup = new THREE.Group();
+    rb22TiltGroup.position.set(2.55, 0.1, 0);
+    rb22TiltGroup.rotation.z = -Math.PI / 4;
+    podiumGroup.add(rb22TiltGroup);
+
+    const rb22Loader = new GLTFLoader();
+    rb22Loader.load('models/2026_redbull_rb22.glb', (gltf) => {
+      const rb22 = gltf.scene;
+      rb22.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(rb22);
+      const size = new THREE.Vector3();
+      box.getSize(size);
+      const scale = 13.8 / Math.max(size.x, size.z, 0.001);
+      rb22.scale.setScalar(scale);
+
+      rb22.updateMatrixWorld(true);
+      const scaledBox = new THREE.Box3().setFromObject(rb22);
+      const center = new THREE.Vector3();
+      scaledBox.getCenter(center);
+      rb22.position.x -= scaledBox.max.x;
+      rb22.position.y -= scaledBox.min.y;
+      rb22.position.z -= center.z;
+
+      rb22.traverse((obj) => {
+        if ((obj as THREE.Mesh).isMesh) {
+          const m = obj as THREE.Mesh;
+          m.castShadow = true;
+          m.receiveShadow = true;
+        }
+      });
+
+      rb22TiltGroup.add(rb22);
+    });
+
+    podiumGroup.updateMatrixWorld(true);
+    const wedgeWorldCenter = podiumGroup.localToWorld(new THREE.Vector3(0.7, 0, 0));
+    propWorld.addStaticOBB(wedgeWorldCenter.x, wedgeWorldCenter.z, 2.5, 8.0, podiumYaw);
+
+    // Knockable F1 Tire Stack placed off-road on the -tangent side of the garage
     const tireMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.85 });
     const tireGeo = new THREE.TorusGeometry(0.75, 0.32, 10, 18);
     tireGeo.rotateX(Math.PI / 2);
     for (let t = 0; t < 4; t++) {
       const tire = new THREE.Mesh(tireGeo, tireMat);
       tire.position.set(
-        stop.pos.x + dirOut.x * 15.8 - tangentX * (9.5 + (t % 2) * 2.2),
+        stop.pos.x + dirOut.x * 12.2 + tangentX * (-2.2 - (t % 2) * 2.0),
         0.4 + Math.floor(t / 2) * 0.7,
-        stop.pos.z + dirOut.y * 15.8 - tangentZ * (9.5 + (t % 2) * 2.2)
+        stop.pos.z + dirOut.y * 12.2 + tangentZ * (-2.2 - (t % 2) * 2.0)
       );
       tire.castShadow = true;
       scene.add(tire);
@@ -970,11 +1035,15 @@ function createCareerBillboard(stop: CareerStop, maxAnisotropy: number): THREE.G
 
   const postMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.4, roughness: 0.5 });
   for (const px of [-3.6, 3.6]) {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 5.8, 10), postMat);
-    post.position.set(px, 2.9, 0);
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 2.8, 10), postMat);
+    post.position.set(px, 1.4, 0);
     post.castShadow = true;
     group.add(post);
   }
+  const crossbar = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.22, 0.32), postMat);
+  crossbar.position.set(0, 2.68, 0);
+  crossbar.castShadow = true;
+  group.add(crossbar);
 
   const canvas = document.createElement('canvas');
   canvas.width = 1024;
@@ -1045,7 +1114,7 @@ function createCareerBillboard(stop: CareerStop, maxAnisotropy: number): THREE.G
     new THREE.BoxGeometry(9.6, 5.4, 0.38),
     new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45 })
   );
-  board.position.set(0, 5.4, 0);
+  board.position.set(0, 5.4, 0.25);
   board.castShadow = true;
   group.add(board);
 
@@ -1434,10 +1503,10 @@ function buildSocialSignposts(
     scene.add(pad);
 
     const post = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.16, 0.16, 3.6, 8),
+      new THREE.CylinderGeometry(0.16, 0.16, 2.3, 8),
       new THREE.MeshStandardMaterial({ color: 0x334155 })
     );
-    post.position.set(sign.pos.x, 1.8, sign.pos.z - 3.6);
+    post.position.set(sign.pos.x, 1.15, sign.pos.z - 3.6);
     post.castShadow = true;
     scene.add(post);
 
@@ -1446,7 +1515,7 @@ function buildSocialSignposts(
       new THREE.BoxGeometry(6.0, 2.3, 0.25),
       new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45 })
     );
-    board.position.set(sign.pos.x, 3.4, sign.pos.z - 3.6);
+    board.position.set(sign.pos.x, 3.4, sign.pos.z - 3.35);
     board.castShadow = true;
     scene.add(board);
 
@@ -1490,16 +1559,52 @@ function buildPerimeterDecor(
     scene.add(rail);
   }
 
-  // Low-poly trees spread across outer perimeter
+  // Pine Trees (pine_tree_single_01.glb) placed strictly around the outer edge of the map (none on track area)
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.9 });
   const leafMat1 = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.8 });
   const leafMat2 = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.8 });
 
-  const treeCoords: [number, number][] = [
-    [-132, 108], [-118, 124], [-90, 134], [-56, 132], [56, 134], [96, 126], [126, 102],
-    [136, 42], [136, -64], [122, -118], [88, -134], [0, -136], [-92, -132], [-132, -96], [-136, 26],
-    [-116, 42], [116, 46], [-72, -62], [78, -64], [64, 108], [-64, 110]
+  const turbineCoords: [number, number][] = [
+    [-138, -134],
+    [138, -134],
+    [140, 132],
+    [-138, 132]
   ];
+  const treeCoords: [number, number][] = [];
+  const tryAddEdgeTree = (x: number, z: number): void => {
+    for (const [wx, wz] of turbineCoords) {
+      if (Math.hypot(x - wx, z - wz) < 10.5) return;
+    }
+    // Keep clear behind RocketFlair (-108, -28) and ESO (108, -20) outer landmarks
+    if (x < -126 && z > -46 && z < -8 && x > -142) return;
+    if (x > 126 && z > -42 && z < 4 && x < 142) return;
+    for (const [ex, ez] of treeCoords) {
+      if (Math.hypot(x - ex, z - ez) < 7.5) return;
+    }
+    treeCoords.push([x, z]);
+  };
+
+  // Outer perimeter ring (x or z near ±148)
+  for (let p = -146; p <= 146; p += 14) {
+    const j1 = Math.sin(p * 0.37) * 2.2;
+    const j2 = Math.cos(p * 0.43) * 2.2;
+    tryAddEdgeTree(p + j1, -148 + j2);
+    tryAddEdgeTree(p - j2, 148 + j1);
+    tryAddEdgeTree(-148 + j1, p - j2);
+    tryAddEdgeTree(148 + j2, p + j1);
+  }
+
+  // Second staggered perimeter row (x or z near ±137)
+  for (let p = -132; p <= 132; p += 18) {
+    const j1 = Math.cos(p * 0.29) * 2.4;
+    const j2 = Math.sin(p * 0.51) * 2.4;
+    tryAddEdgeTree(p + 6 + j1, -137 + j2);
+    tryAddEdgeTree(p - 6 - j2, 137 + j1);
+    tryAddEdgeTree(-137 + j1, p + 6 - j2);
+    tryAddEdgeTree(137 + j2, p - 6 + j1);
+  }
+
+  const treeSlots: { group: THREE.Group; placeholder: THREE.Group; targetHeight: number; yaw: number }[] = [];
 
   for (let i = 0; i < treeCoords.length; i++) {
     const [tx, tz] = treeCoords[i];
@@ -1507,10 +1612,11 @@ function buildPerimeterDecor(
     const tree = new THREE.Group();
     tree.position.set(tx, 0, tz);
 
+    const placeholder = new THREE.Group();
     const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.38 * scale, 0.55 * scale, 2.2 * scale, 7), trunkMat);
     trunk.position.y = 1.1 * scale;
     trunk.castShadow = true;
-    tree.add(trunk);
+    placeholder.add(trunk);
 
     const crown = new THREE.Mesh(
       new THREE.ConeGeometry(2.0 * scale, 4.6 * scale, 7),
@@ -1518,21 +1624,75 @@ function buildPerimeterDecor(
     );
     crown.position.y = 3.9 * scale;
     crown.castShadow = true;
-    tree.add(crown);
+    placeholder.add(crown);
 
+    tree.add(placeholder);
     scene.add(tree);
-    propWorld.addStaticCircle(tx, tz, 0.95 * scale);
+    propWorld.addStaticCircle(tx, tz, 1.15);
+
+    treeSlots.push({
+      group: tree,
+      placeholder,
+      targetHeight: 10.5 + (i % 4) * 1.4,
+      yaw: (i * 1.37) % (Math.PI * 2)
+    });
   }
+
+  const treeLoader = new GLTFLoader();
+  treeLoader.load('models/pine_tree_single_01.glb', (gltf) => {
+    const template = gltf.scene;
+    template.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(template);
+    const size = new THREE.Vector3();
+    box.getSize(size);
+    const unitScale = 1.0 / Math.max(size.y, 0.001);
+    template.scale.setScalar(unitScale);
+
+    template.updateMatrixWorld(true);
+    const normBox = new THREE.Box3().setFromObject(template);
+    const center = new THREE.Vector3();
+    normBox.getCenter(center);
+    template.position.x -= center.x;
+    template.position.z -= center.z;
+    template.position.y -= normBox.min.y;
+
+    template.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) {
+        const mesh = obj as THREE.Mesh;
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        for (const m of mats) {
+          if (m && (m as THREE.MeshStandardMaterial).map) {
+            (m as THREE.MeshStandardMaterial).alphaTest = 0.4;
+            m.side = THREE.DoubleSide;
+          }
+        }
+      }
+    });
+
+    const normalizedTemplate = new THREE.Group();
+    normalizedTemplate.add(template);
+
+    for (const slot of treeSlots) {
+      slot.group.remove(slot.placeholder);
+      slot.placeholder.traverse((obj) => {
+        if ((obj as THREE.Mesh).isMesh) {
+          (obj as THREE.Mesh).geometry?.dispose();
+        }
+      });
+
+      const clone = normalizedTemplate.clone();
+      clone.scale.setScalar(slot.targetHeight);
+      clone.rotation.y = slot.yaw;
+      slot.group.add(clone);
+    }
+  });
 
   // Rotating Wind Turbines on Outer Ridges
   const towerMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 });
   const bladeGeo = new THREE.BoxGeometry(0.5, 5.2, 0.16);
-  for (const [wx, wz] of [
-    [-138, -134],
-    [138, -134],
-    [140, 132],
-    [-138, 132]
-  ]) {
+  for (const [wx, wz] of turbineCoords) {
     const turbine = new THREE.Group();
     turbine.position.set(wx, 0, wz);
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.72, 15, 10), towerMat);
