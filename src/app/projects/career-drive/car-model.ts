@@ -104,6 +104,16 @@ export function createCarRig(
         }
 
         const model = gltf.scene;
+        const helperNodes: THREE.Object3D[] = [];
+        model.traverse((obj) => {
+          if (obj !== model && /colider|collider/i.test(obj.name)) {
+            helperNodes.push(obj);
+          }
+        });
+        for (const helper of helperNodes) {
+          helper.removeFromParent();
+          disposeObject3D(helper);
+        }
         model.updateMatrixWorld(true);
 
         const box = new THREE.Box3().setFromObject(model);
@@ -246,11 +256,12 @@ export function createCarRig(
 }
 
 function isWheelNodeName(name: string): boolean {
-  if (!name) return false;
+  if (!name || /stwheel|steering/i.test(name)) return false;
   return (
     /wheel_tire/i.test(name) ||
     /^circle\.?\d+/i.test(name) ||
     /^body_unref_unblend\.?00[1-4]$/i.test(name) ||
+    /^(FL|FR|RL|RR)$/i.test(name) ||
     /wheel/i.test(name)
   );
 }

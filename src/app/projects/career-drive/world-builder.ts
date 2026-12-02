@@ -447,20 +447,73 @@ function buildCentralRoundabout(
   ped.castShadow = true;
   scene.add(ped);
 
-  const core = new THREE.Mesh(
-    new THREE.OctahedronGeometry(2.1, 0),
+  const arcaneRing = new THREE.Mesh(
+    new THREE.TorusGeometry(2.85, 0.14, 10, 32),
     new THREE.MeshStandardMaterial({
-      color: 0x38bdf8,
-      emissive: 0x0284c7,
-      emissiveIntensity: 0.55,
-      roughness: 0.2,
-      metalness: 0.5
+      color: 0xf59e0b,
+      emissive: 0xd97706,
+      emissiveIntensity: 0.45,
+      roughness: 0.3,
+      metalness: 0.7
     })
   );
-  core.position.set(0, 4.6, 0);
-  core.castShadow = true;
-  scene.add(core);
-  spinners.push({ obj: core, axis: 'y', speed: 0.9 });
+  arcaneRing.rotation.x = Math.PI / 2;
+  arcaneRing.position.set(0, 2.55, 0);
+  scene.add(arcaneRing);
+
+  const d20Spinner = new THREE.Group();
+  d20Spinner.position.set(0, 5.5, 0);
+  scene.add(d20Spinner);
+
+  const fallbackCore = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(2.3, 0),
+    new THREE.MeshStandardMaterial({
+      color: 0xa855f7,
+      emissive: 0x7e22ce,
+      emissiveIntensity: 0.4,
+      flatShading: true,
+      roughness: 0.3,
+      metalness: 0.4
+    })
+  );
+  fallbackCore.castShadow = true;
+  d20Spinner.add(fallbackCore);
+
+  const d20Loader = new GLTFLoader();
+  d20Loader.load('models/D20.glb', (gltf) => {
+    const d20 = gltf.scene;
+    d20.updateMatrixWorld(true);
+    const rawBox = new THREE.Box3().setFromObject(d20);
+    const rawSize = new THREE.Vector3();
+    rawBox.getSize(rawSize);
+    const maxDim = Math.max(rawSize.x, rawSize.y, rawSize.z, 0.001);
+    d20.scale.setScalar(5.4 / maxDim);
+
+    d20.updateMatrixWorld(true);
+    const normBox = new THREE.Box3().setFromObject(d20);
+    const center = new THREE.Vector3();
+    normBox.getCenter(center);
+    d20.position.sub(center);
+
+    d20.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) {
+        const mesh = obj as THREE.Mesh;
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+      }
+    });
+
+    const tiltWrap = new THREE.Group();
+    tiltWrap.rotation.set(0.28, 0, 0.22);
+    tiltWrap.add(d20);
+
+    d20Spinner.remove(fallbackCore);
+    fallbackCore.geometry.dispose();
+    (fallbackCore.material as THREE.Material).dispose();
+    d20Spinner.add(tiltWrap);
+  });
+
+  spinners.push({ obj: d20Spinner, axis: 'y', speed: 0.72 });
 
   // Solid collider for the entire central roundabout raised island
   propWorld.addStaticCircle(0, 0, 15.8);

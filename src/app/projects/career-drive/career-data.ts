@@ -60,6 +60,22 @@ export interface CarPreset {
 
 export const CAR_PRESETS: CarPreset[] = [
   {
+    id: 'audi-a4',
+    name: 'Audi A4 (Daily Driver)',
+    subtitle: 'Personal AWD Sport Sedan',
+    badge: 'Default Ride',
+    modelUrl: 'models/Authors_Car.glb',
+    targetLength: 4.5,
+    accentHex: '#38bdf8',
+    handling: {
+      topSpeed: 33,
+      boostSpeed: 50,
+      acceleration: 29,
+      turnSpeed: 2.6,
+      driftFactor: 42
+    }
+  },
+  {
     id: 'porsche',
     name: 'Porsche 911 Turbo (1975)',
     subtitle: 'Air-Cooled 930 Widowmaker',
@@ -93,7 +109,7 @@ export const CAR_PRESETS: CarPreset[] = [
   },
   {
     id: 'gtr',
-    name: 'LB-Silhouette GT-R R35',
+    name: 'Liberty Walk GT-R R35',
     subtitle: '2022 Liberty Walk Twin-Turbo',
     badge: 'Street Missile',
     modelUrl: 'models/2022_lb-silhouette_works_gt_nissan_35gt-rr_r35.glb',
@@ -109,7 +125,7 @@ export const CAR_PRESETS: CarPreset[] = [
   },
   {
     id: 'rb22',
-    name: 'Oracle Red Bull RB22',
+    name: 'RB22 Formula 1 Car',
     subtitle: '2026 Formula 1 Race Car',
     badge: 'F1 Downforce',
     modelUrl: 'models/2026_redbull_rb22.glb',
